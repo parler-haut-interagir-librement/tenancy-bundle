@@ -4,6 +4,15 @@ All notable changes to `phil/tenancy-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.3-alpha - 2026-11-29
+
+### Security
+
+- `TenantMiddleware` also runs before the Doctrine middleware of a DBAL connection alone, `doctrine_dbal_ping_connection`,
+  `doctrine_dbal_close_connection`, `doctrine_dbal_open_transaction_logger` and `doctrine_dbal_transaction`, which
+  `TenantMiddleware::BEFORE` now lists: a received message no longer pings its connection or opens its transaction on
+  the connection of another tenant, or of none, before entering the tenant of its stamp.
+
 ## 0.2.2-alpha - 2026-11-27
 
 ### Changed
