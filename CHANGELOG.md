@@ -1,8 +1,38 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/tenancy-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.2.5-alpha - 2026-12-08
+
+### Added
+
+- Data keys per tenant: with a data key store of Symfony's KeyManagement (`key_management.store`) and its Doctrine ORM
+  bridge, the `#[Encrypted]` columns of a `#[TenantScoped]` entity are encrypted under a data key of their tenant and of
+  their column, `tenant:<SHA-256 of the tenant>:<scope of the column>`, while the entities every tenant shares keep the
+  data key of their column. `TenantScopedEnvelopes` decorates `key_management.stored_envelope_encrypter` and refuses
+  such a value in no tenant; `TenantKeyGuard` refuses a flush that would encrypt it under the key of another tenant than
+  its own, even with the filter disabled; a key named both by a tenant-scoped entity and by a shared one stops the first
+  encryption with `MisconfiguredTenantScope`. On by default, `phil_tenancy.tenant_keys: false` turns it off.
+- `TenantDataKeys::destroy()` and the `phil:tenancy:keys:destroy` command, confirmed or `--force`, delete the data keys
+  of a tenant that leaves and make the store of the process forget them: its encrypted values can no longer be read,
+  while the other tenants read theirs. The documentation says what the destruction does not reach: the backups taken
+  before, the blind indexes and the columns in the clear.
+
+### Changed
+
+- The Messenger documentation says that `--memory-limit` also stops the parent of `messenger:consume --concurrency`
+  once its own memory passes the limit, and that the whole worker then learns every group again.
+- Requires `phil/url` 0.1.6-alpha, released beside this version; earlier versions are no longer accepted.
+
+### Security
+
+- [FrankenPHP's worker mode](doc/integrations.md#frankenphps-worker-mode) asks for FrankenPHP 1.14.1 or later in worker
+  mode, a `worker` declared by its `file` without a `match` rule, a fixed `root` for `php_server`, and `random_int()` or
+  `Random\Randomizer` rather than `mt_rand()`, `rand()` or `shuffle()`, which a worker never seeds again.
 
 ## 0.2.4-alpha - 2026-12-01
 

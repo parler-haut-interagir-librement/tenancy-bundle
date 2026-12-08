@@ -224,7 +224,8 @@ message of each group alone. So:
   longest message, and long enough that the first message of each group, alone after each restart, is a small share of
   the time.
 - **`--memory-limit` for leaks.** It stops a child that grows, and the parent replaces it without learning the groups
-  again; it is not a way to bound the duration of the worker.
+  again. The parent checks the same limit against its own memory and, past it, stops the whole worker, which learns
+  every group again when it starts. It is not a way to bound the duration of the worker.
 - **`--concurrency` only for slow handlers.** Handlers that wait on the network or a disk gain from it; short ones gain
   nothing. With batch handlers, each group stays on one child, so the gain is capped by the number of groups that batch:
   several workers suit a single batching class better.
@@ -238,6 +239,19 @@ its flush runs in the tenant of the message that triggered it. It reads the tena
 reaches it — `TenantContext::current()` — keeps it beside the message, and processes the batch one tenant at a time:
 each group of messages inside `TenantContext::within()` for its tenant, flushed on its own, its messages acknowledged
 together once it succeeds, or each rejected with the failure when it fails. Two tenants are never written in one flush.
+
+## FrankenPHP's worker mode
+
+An application served by FrankenPHP in worker mode, which keeps the kernel and the tenant context from one request to
+the next, runs FrankenPHP 1.14.1 or later, a security release. Two of its advisories depend on the configuration. A
+`match` rule that sends requests to a worker, in an application that routes on `PATH_INFO`, is open to
+GHSA-hg2f-3j3f-v3r3: declare the worker by its `file`, without a `match` rule. A `root` of `php_server` built from a
+value of the client, such as `{query.tenant}`, is open to GHSA-h69m-723r-5w86: give `root` a fixed directory. The tenant
+is resolved by the application, never by a `root` per tenant. The third advisory, in `getenv()`, needs OPcache's JIT,
+which is off by default (GHSA-2v8j-j26h-cpx5).
+
+A worker never seeds `mt_rand()`, `rand()` or `shuffle()` again between requests: a value an outsider must not guess is
+drawn with `random_int()` or `Random\Randomizer`. The bundle draws none of its values with those functions.
 
 ## The console
 

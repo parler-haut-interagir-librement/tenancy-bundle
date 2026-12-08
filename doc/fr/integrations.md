@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=0344b17758f8c18dfbef6fbe2f8c2fb1862e244b86fddf01546a241f77ba5dec -->
+<!-- phil-dev source-sha256=8063ff4f438b57ab6d54fde4727ad1e73783f65733f53aa787c832100430c5fa -->
 # Intégrations
 
 Ce que le bundle branche autour d'`ActiveTenant` : le contexte du locataire, l'écouteur de requêtes, le changement,
@@ -232,7 +232,8 @@ est réparti sur tous les enfants. Ce qui a été appris vit dans la mémoire du
   de son plus long message, et assez long pour que le premier message de chaque groupe, seul après chaque redémarrage,
   soit une petite part du temps.
 - **`--memory-limit` pour les fuites.** Il arrête un enfant qui grossit, et le parent le remplace sans réapprendre les
-  groupes ; ce n'est pas un moyen de borner la durée du *worker*.
+  groupes. Le parent vérifie la même limite sur sa propre mémoire et, au-delà, arrête tout le *worker*, qui réapprend
+  chaque groupe à son redémarrage. Ce n'est pas un moyen de borner la durée du *worker*.
 - **`--concurrency` seulement pour les *handlers* lents.** Les *handlers* qui attendent le réseau ou un disque y gagnent ;
   les courts n'y gagnent rien. Avec des *handlers* par lots, chaque groupe reste sur un enfant, de sorte que le gain est
   plafonné par le nombre de groupes qui travaillent par lots : plusieurs *workers* conviennent mieux à une seule classe
@@ -248,6 +249,20 @@ que le message lui parvient — `TenantContext::current()` —, le garde à côt
 la fois : chaque groupe de messages dans `TenantContext::within()` pour son locataire, vidé à part, ses messages
 accusés ensemble une fois qu'il réussit, ou rejetés chacun avec l'échec quand il échoue. Deux locataires ne sont jamais
 écrits dans un même vidage.
+
+## Le mode *worker* de FrankenPHP
+
+Une application servie par FrankenPHP en mode *worker*, qui garde le noyau et le contexte du locataire d'une requête à
+l'autre, emploie FrankenPHP 1.14.1 ou plus récent, une version de sécurité. Deux de ses avis dépendent de la
+configuration. Une règle `match` qui envoie des requêtes à un *worker*, dans une application qui route sur `PATH_INFO`,
+est exposée à GHSA-hg2f-3j3f-v3r3 : déclarez le *worker* par son `file`, sans règle `match`. Un `root` de `php_server`
+bâti d'une valeur du client, comme `{query.tenant}`, est exposé à GHSA-h69m-723r-5w86 : donnez à `root` un répertoire
+fixe. Le locataire est résolu par l'application, jamais par un `root` par locataire. Le troisième avis, dans `getenv()`,
+demande le JIT d'OPcache, coupé par défaut (GHSA-2v8j-j26h-cpx5).
+
+Un *worker* ne réensemence jamais `mt_rand()`, `rand()` ni `shuffle()` entre deux requêtes : une valeur qu'un tiers ne
+doit pas deviner se tire avec `random_int()` ou `Random\Randomizer`. Le bundle ne tire aucune de ses valeurs avec ces
+fonctions.
 
 ## La console
 
