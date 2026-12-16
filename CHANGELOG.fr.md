@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=1c9dc30681731a2a6d0833133f2bd40f242cabc591e5c3f09f18b6ac8722ab97 -->
+<!-- phil-dev source-sha256=8ee1a876cc82fd4ec5c61c1d19f8cacdfccc57441ee1af7e9dd1ecf858406e9c -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,9 +7,25 @@ Tous les changements notables de `phil/tenancy-bundle` sont consignés dans ce f
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.2.6-alpha - 2026-12-16
 
-La prochaine version est la 0.2.5-alpha.
+### Modifié
+
+- Exige `phil/ddd-bundle` 0.4 et `phil/url` 0.2, les versions mineures publiées le 2026-12-15, et aucune plus ancienne.
+
+### Sécurité
+
+- Exige `symfony/http-foundation`, `symfony/http-kernel` et `symfony/routing` en 8.2.2 : les versions de sécurité de
+  Symfony du 2026-12-16 corrigent les avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés :
+  `symfony/http-foundation` `CVE-2026-149603` (élevé), `CVE-2026-149628` (élevé), `CVE-2026-151726` (élevé),
+  `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` et `CVE-2026-150267` ;
+  `symfony/http-kernel` `CVE-2026-149617` (élevé), `CVE-2026-149618`, `CVE-2026-149623`, `CVE-2026-149630`,
+  `CVE-2026-149636`, `CVE-2026-149646`, `CVE-2026-150097` et `CVE-2026-151743` ; `symfony/routing` `CVE-2026-149619`,
+  `CVE-2026-149620` et `CVE-2026-149621`.
+- Exige `phil/ddd-bundle` 0.4.1-alpha, sa dernière version de sécurité ; les versions antérieures ne sont plus
+  acceptées.
+
+## 0.2.5-alpha - 2026-12-08
 
 ### Ajouté
 
