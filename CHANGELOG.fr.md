@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=8ee1a876cc82fd4ec5c61c1d19f8cacdfccc57441ee1af7e9dd1ecf858406e9c -->
+<!-- phil-dev source-sha256=cce1752467257508db6aaec201014006ef0106d1f068ac6965877c7d914c55bc -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,49 @@
 Tous les changements notables de `phil/tenancy-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.0-alpha - 2026-12-18
+
+### Ajouté
+
+- Fichiers par locataire : les stockages Flysystem que `storage.filesystems` énumère sont décorés par
+  `TenantScopedFilesystem`, qui place chaque chemin dans un répertoire du locataire actif, `tenant.<référence>` ou
+  `tenant-<SHA-256 de la référence>`, et ne montre que ce répertoire dans une liste. Sans locataire actif, chaque appel
+  échoue avec `NoActiveTenant`; un chemin qui remonte au-dessus du répertoire du locataire est refusé avec
+  `PathTraversalDetected` de Flysystem. Exige `league/flysystem`, suggéré.
+
+### Modifié
+
+- Exige `phil/ddd` 0.1 et `phil/ddd-bundle` 0.5 : les erreurs, identifiants et événements du domaine du bundle
+  viennent de `Phil\Ddd\…` (`DomainError`, `InvalidValue`…) au lieu de `Phil\DddBundle\Domain\…`, sans alias. Une
+  application qui les attrape sous leurs anciens noms change ses `use`.
+- Accepte `phil/url` 0.3, la version mineure qu'ouvre sa branche principale, ainsi que 0.2.
+
+### Sécurité
+
+- Un message qu'un *handler* répartit avec `DispatchAfterCurrentBusStamp` garde le locataire du message en cours. Dans
+  un *worker*, Messenger le retenait jusqu'à ce que ce message soit traité, moment où le *worker* avait quitté le
+  locataire : il partait sans `TenantStamp`, ou était traité hors de tout locataire, où le filtre Doctrine échoue fermé
+  mais où `cache.app` est l'espace de noms que tous les locataires partagent. `TenantStampMiddleware`, nouveau,
+  estampille un message du locataire dans lequel il est réparti avant `dispatch_after_current_bus`, et
+  `TenantMiddleware` traite un message estampillé réparti hors de tout locataire dans le locataire de son estampille,
+  puis revient à aucun. `TenantMiddleware` n'estampille plus : une application qui l'a redéfini sans autoconfiguration,
+  pour ne le lister que sur certains bus, fait de même pour `TenantStampMiddleware`.
+- `phil:tenancy:rls:check` pèse toutes les politiques qui s'appliquent au rôle de la connexion, pas seulement celle du
+  bundle : une autre politique permissive du rôle, quoi qu'elle lise, fait échouer la vérification, puisque PostgreSQL
+  additionne les politiques permissives d'une commande et qu'une seule peut ouvrir les lignes de tous les locataires.
+  La politique du bundle doit être permissive, pour toutes les commandes, s'appliquer au rôle, et son `USING` comme
+  son `WITH CHECK` doivent être exactement son prédicat, `<colonne>::text = current_setting('<variable>', true)` :
+  avant, toute condition qui nommait la variable de session passait, `... OR true` compris. Les politiques
+  restrictives, et celles d'autres rôles, sont laissées de côté.
+- Refuse `symfony/cache`, `symfony/mailer`, `symfony/mime`, `symfony/security-core` et `symfony/security-http` avant la
+  8.2.2 quand ils sont installés : le paquet s'en sert à l'exécution quand l'application les a, et les versions de
+  sécurité de Symfony du 2026-12-16 corrigent les avis sur les versions antérieures, qui ne sont plus acceptées. Les
+  avis corrigés : `symfony/cache` `CVE-2026-149635` (élevé) et `CVE-2026-149637` (élevé) ; `symfony/mailer`
+  `CVE-2026-149610` et `CVE-2026-151733` ; `symfony/mime` `CVE-2026-149604` (élevé), `CVE-2026-149605` (élevé),
+  `CVE-2026-149606` (élevé), `CVE-2026-149607` et `CVE-2026-149608` ; `symfony/security-core` `CVE-2026-149612`,
+  `CVE-2026-151742` et `CVE-2026-149627` ; `symfony/security-http` `CVE-2026-149632` (élevé), `CVE-2026-149629`,
+  `CVE-2026-151728` et `CVE-2026-151739`.
 
 ## 0.2.6-alpha - 2026-12-16
 
