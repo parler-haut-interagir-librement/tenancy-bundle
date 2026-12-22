@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=cce1752467257508db6aaec201014006ef0106d1f068ac6965877c7d914c55bc -->
+<!-- phil-dev source-sha256=0417820ed461170c5768452397c5438e5463ebe273f34c88935160e88cd16019 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,17 @@
 Tous les changements notables de `phil/tenancy-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.1-alpha - 2026-12-22
+
+### Sécurité
+
+- [Le mode *worker* de FrankenPHP](doc/fr/integrations.md#le-mode-worker-de-frankenphp) demande FrankenPHP 1.14.2 ou
+  plus récent en mode *worker* : cette version corrige treize failles, dont une haute, pour un `root` bâti d'une valeur
+  du client, et trois dans le mode *worker*.
+- Refuse `twig/twig` avant la 3.32.1 quand il est installé : la version de sécurité de Twig du 2026-12-21 corrige les
+  avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés : `CVE-2026-156287` (élevé),
+  `CVE-2026-156288`, `CVE-2026-156285` et `CVE-2026-156286`.
 
 ## 0.3.0-alpha - 2026-12-18
 

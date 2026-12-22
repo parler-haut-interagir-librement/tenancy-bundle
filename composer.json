@@ -49,14 +49,15 @@
         "symfony/security-bundle": "^8.2.2",
         "symfony/security-core": "^8.2.2",
         "symfony/security-http": "^8.2.2",
-        "twig/twig": "^3.31.1"
+        "twig/twig": "^3.32.1"
     },
     "conflict": {
         "symfony/cache": "<8.2.2",
         "symfony/mailer": "<8.2.2",
         "symfony/mime": "<8.2.2",
         "symfony/security-core": "<8.2.2",
-        "symfony/security-http": "<8.2.2"
+        "symfony/security-http": "<8.2.2",
+        "twig/twig": "<3.32.1"
     },
     "suggest": {
         "league/flysystem": "To keep a directory of each tenant in the storages listed under storage.filesystems",
