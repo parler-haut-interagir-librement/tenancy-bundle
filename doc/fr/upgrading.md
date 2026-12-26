@@ -1,5 +1,55 @@
-<!-- phil-dev source-sha256=ce5a4bb8fd72d9630abd78d2bc307a3d4efdf354a38797af32272e8578085c22 -->
+<!-- phil-dev source-sha256=8e048e541490da2f657dcdf837bfdae4393362489ff25667495d1fdeb0c185fd -->
 # Mise à niveau
+
+## De la 0.3 à la 0.4
+
+La 0.4 ferme des passages entre locataires dans les sessions limitées et les témoins « se souvenir de moi »
+([authentication.md](authentication.md)), et dans les collections et le cache de second niveau de Doctrine
+([doctrine-filter.md](doctrine-filter.md)). Chaque session ouverte sur un locataire avant la mise à niveau demande une
+nouvelle connexion, et chaque témoin « se souvenir de moi » d'un pare-feu limité aussi.
+
+### Les fournisseurs des locataires sont limités
+
+Les fournisseurs que `authentication.tenant_user_providers` nomme sous `tenants` et `default` sont limités au locataire
+où leurs comptes se sont connectés, sans être listés sous `user_providers`. Deux usages qui marchaient sont maintenant
+refusés tant que l'application ne les déclare pas :
+
+- un compte de `default` qui se connecte sur un hôte sans locataire, comme le personnel sur un hôte central, puis va sur
+  l'hôte d'un locataire : réglez `shared_sessions: true`, ou donnez un `AccountSharing` ;
+- deux locataires servis par un même fournisseur, dont les comptes passent de l'un à l'autre : listez les deux dans un
+  groupe de `shared_tenants`.
+
+### Un locataire mémorisé pour chaque pare-feu
+
+La session garde le locataire d'une connexion sous `_phil_tenancy.signed_in_on.<contexte>`, le contexte du pare-feu, et
+non plus sous `_phil_tenancy.signed_in_on` pour tous. Le code qui lisait `RememberSignInTenant::SESSION_KEY` lit
+`RememberSignInTenant::SESSION_KEY_PREFIX` suivi du contexte ; la valeur est `false` pour une connexion hors de tout
+locataire. `RememberSignInTenant` et `TenantScopedUserProvider` prennent de nouveaux arguments, pour une application qui
+les construit elle-même.
+
+La limitation exige maintenant `symfony/security-bundle` : avec `symfony/security-http` seul, rien n'est enregistré.
+
+### Un changement de locataire peut être refusé
+
+`TenantContext::enter()` et `within()` lancent `UnwrittenTenantWork` quand une collection d'entités liées à un locataire
+sur une entité partagée a changé depuis le dernier vidage, ou quand une nouvelle entité attend derrière la `cascade` d'une
+entité liée à un locataire. Avant, la première s'écrivait dans le locataire suivant et la seconde se perdait. Videz le
+travail de chaque locataire avant de le quitter.
+
+```php
+$category->products->add($product);
+$entityManager->flush();                 // needed since 0.4
+$context->within($wholesale, $work);
+```
+
+Un `enter()` refusé laisse actif le locataire d'avant, alors qu'un échec n'en laisse toujours aucun. Une activation de
+l'application qui peut refuser un locataire implémente `GuardedActivation`, et lance son exception depuis
+`assertCanActivate()`.
+
+### Le cache de second niveau
+
+Une entité liée à un locataire marquée `#[ORM\Cache]`, ou une association vers elle, lance `MisconfiguredTenantScope` à
+son premier usage. Retirez l'attribut, et videz les régions qui contenaient ces entités.
 
 ## De la 0.2 à la 0.3
 

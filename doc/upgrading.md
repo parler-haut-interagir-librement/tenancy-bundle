@@ -1,5 +1,52 @@
 # Upgrading
 
+## From 0.3 to 0.4
+
+0.4 closes paths between tenants in the scoped sessions and the "remember me" cookies
+([authentication.md](authentication.md)), and in Doctrine's collections and second-level cache
+([doctrine-filter.md](doctrine-filter.md)). Every session opened on a tenant before the upgrade asks for a new login, and
+so does every "remember me" cookie of a scoped firewall.
+
+### The providers of the tenants are scoped
+
+The providers that `authentication.tenant_user_providers` names under `tenants` and `default` are scoped to the tenant
+their accounts signed in on, without being listed under `user_providers`. Two uses that worked are now refused until the
+application declares them:
+
+- an account of `default` that signs in on a host of no tenant, such as the staff on a central host, and goes on to the
+  host of a tenant: set `shared_sessions: true`, or give an `AccountSharing`;
+- two tenants served by one provider, whose accounts go from one to the other: list both in one group of
+  `shared_tenants`.
+
+### One remembered tenant for each firewall
+
+The session keeps the tenant of a login under `_phil_tenancy.signed_in_on.<context>`, the context of the firewall, and
+no longer under `_phil_tenancy.signed_in_on` for all of them. Code that read `RememberSignInTenant::SESSION_KEY` reads
+`RememberSignInTenant::SESSION_KEY_PREFIX` followed by the context; the value is `false` for a login in no tenant.
+`RememberSignInTenant` and `TenantScopedUserProvider` take new arguments, for an application that builds them itself.
+
+Scoping now needs `symfony/security-bundle`: with `symfony/security-http` alone, nothing is registered.
+
+### A change of tenant can be refused
+
+`TenantContext::enter()` and `within()` throw `UnwrittenTenantWork` when a collection of tenant-scoped entities on a
+shared entity has changed since the last flush, or when a new entity waits behind the `cascade` of a tenant-scoped one.
+Before, the first was written in the next tenant and the second was lost. Flush each tenant's work before leaving it.
+
+```php
+$category->products->add($product);
+$entityManager->flush();                 // needed since 0.4
+$context->within($wholesale, $work);
+```
+
+A refused `enter()` leaves the tenant before active, where a failure still leaves none. An activation of the application
+that can refuse a tenant implements `GuardedActivation`, and throws from `assertCanActivate()`.
+
+### The second-level cache
+
+A tenant-scoped entity marked `#[ORM\Cache]`, or an association to one, throws `MisconfiguredTenantScope` at its first
+use. Remove the attribute, and empty the regions that held these entities.
+
 ## From 0.2 to 0.3
 
 ### The stamp of a message

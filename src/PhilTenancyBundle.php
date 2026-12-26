@@ -27,6 +27,7 @@ use Phil\TenancyBundle\Infrastructure\Doctrine\RowLevelSecurity\RowLevelSecurity
 use Phil\TenancyBundle\Infrastructure\Doctrine\RowLevelSecurity\RowLevelSecurityPolicies;
 use Phil\TenancyBundle\Infrastructure\Doctrine\RowLevelSecurity\TenantSession;
 use Phil\TenancyBundle\Infrastructure\Doctrine\RowLevelSecurity\TenantSessionMiddleware;
+use Phil\TenancyBundle\Infrastructure\Doctrine\TenantSecondLevelCachePass;
 use Phil\TenancyBundle\Infrastructure\Doctrine\TenantWriteGuard;
 use Phil\TenancyBundle\Infrastructure\Http\ConfiguredHostTenants;
 use Phil\TenancyBundle\Infrastructure\Http\CurrentTenantValueResolver;
@@ -42,12 +43,16 @@ use Phil\TenancyBundle\Infrastructure\Messenger\TenantMiddleware;
 use Phil\TenancyBundle\Infrastructure\Messenger\TenantStampMiddleware;
 use Phil\TenancyBundle\Infrastructure\Security\ConfiguredAccountSharing;
 use Phil\TenancyBundle\Infrastructure\Security\RememberSignInTenant;
+use Phil\TenancyBundle\Infrastructure\Security\ScopedUserProvidersPass;
+use Phil\TenancyBundle\Infrastructure\Security\SignInReach;
+use Phil\TenancyBundle\Infrastructure\Security\TenantRememberMePass;
 use Phil\TenancyBundle\Infrastructure\Security\TenantRequestMatcher;
 use Phil\TenancyBundle\Infrastructure\Security\TenantScopedUserProvider;
 use Phil\TenancyBundle\Infrastructure\Security\TenantUserProviders;
 use Phil\TenancyBundle\Infrastructure\Session\SessionActiveTenantStore;
 use Phil\TenancyBundle\Infrastructure\Storage\TenantScopedFilesystem;
 use Phil\TenancyBundle\Infrastructure\Twig\TenancyExtension;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Config\Definition\Configuration;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -109,6 +114,11 @@ final class PhilTenancyBundle extends AbstractBundle
     {
         parent::build($container);
         $container->addCompilerPass(new TenantCachePass(self::ACTIVATION_TAG));
+        $container->addCompilerPass(new ScopedUserProvidersPass());
+        $container->addCompilerPass(new TenantSecondLevelCachePass());
+        // After the pass of SecurityBundle that puts the handler of `remember_me.service` in place, with the options of
+        // its firewall: a decoration would run before it, and lose them.
+        $container->addCompilerPass(new TenantRememberMePass(), PassConfig::TYPE_OPTIMIZE, -64);
         // Before the passes of DoctrineBundle that read the `doctrine.event_listener` tag, which the guard carries:
         // compiler passes are ordered by their priority alone.
         $container->addCompilerPass(new TenantKeysPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
@@ -343,7 +353,7 @@ final class PhilTenancyBundle extends AbstractBundle
             ->args([service(TenantContext::class)])
             ->tag('controller.argument_value_resolver', ['before' => ['argument_resolver.request_attribute', 'doctrine.orm.entity_value_resolver']]);
 
-        $services->set(DoctrineTenantActivation::class)->args([service('doctrine')->nullOnInvalid()])->tag(self::ACTIVATION_TAG);
+        $services->set(DoctrineTenantActivation::class)->args([service('doctrine')->nullOnInvalid(), service('logger')->nullOnInvalid()])->tag(self::ACTIVATION_TAG);
 
         if ($config['doctrine_filter']) {
             // Every entity manager's flush: the guard reads the filter of the manager that flushes.
@@ -464,19 +474,23 @@ final class PhilTenancyBundle extends AbstractBundle
         $services->set(ShopNetwork::class)->factory([ShopNetwork::class, 'fromReferences'])->args([$includes]);
         $services->set(ShopContext::class)->args([service(TenantContext::class), service(ShopNetwork::class)])->public();
 
-        if ($authentication['enabled'] && class_exists(LoginSuccessEvent::class)) {
+        if ($authentication['enabled'] && class_exists(Security::class)) {
             new ConfiguredAccountSharing($authentication['shared_tenants']);
             $services->set(ConfiguredAccountSharing::class)->args([$authentication['shared_tenants'], service(ShopNetwork::class), $authentication['shared_sessions']]);
             $services->alias(AccountSharing::class, $authentication['account_sharing'] ?? ConfiguredAccountSharing::class);
+            $services->set(SignInReach::class)->args([service(TenantContext::class), service(AccountSharing::class), $reachableTenantsDecide]);
+            // ScopedUserProvidersPass gives the firewalls, once SecurityBundle has registered them.
             $services->set(RememberSignInTenant::class)
-                ->args([service(TenantContext::class)])
+                ->args([service(TenantContext::class), service_locator([]), service('security.helper')])
                 ->tag('kernel.event_listener', ['event' => LoginSuccessEvent::class, 'method' => 'onLoginSuccess'])
                 ->tag('kernel.event_listener', ['event' => LogoutEvent::class, 'method' => 'onLogout']);
 
-            foreach ($authentication['user_providers'] as $provider) {
-                $services->set('phil_tenancy.scoped_user_provider.'.$provider, TenantScopedUserProvider::class)
+            // The firewall tries every provider of security.yaml to refresh an account: the providers of the tenants
+            // are scoped too, or one of them would sign in on a tenant the account the others refused.
+            foreach ([...$authentication['user_providers'], ...$this->providersOfTenants($authentication['tenant_user_providers'])] as $provider) {
+                $services->set(ScopedUserProvidersPass::DECORATOR_PREFIX.$provider, TenantScopedUserProvider::class)
                     ->decorate($provider)
-                    ->args([service('.inner'), service(TenantContext::class), service('request_stack'), service(AccountSharing::class), $reachableTenantsDecide]);
+                    ->args([service('.inner'), service(SignInReach::class), service('request_stack'), service('security.helper')]);
             }
 
             $this->loadTenantAuthentication($authentication['tenant_firewalls'], $authentication['tenant_user_providers'], $container);
@@ -529,6 +543,26 @@ final class PhilTenancyBundle extends AbstractBundle
                 ->args([service(HostAliases::class)])
                 ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'before' => [ResolveHostTenant::class, 'security.firewall', 'debug.security.firewall']]);
         }
+    }
+
+    /**
+     * @param array<string, array{tenants: array<string, string>, default: ?string}> $providers
+     *
+     * @return list<string> the service ids of the providers behind each `tenant_user_providers` entry
+     */
+    private function providersOfTenants(array $providers): array
+    {
+        $ids = [];
+
+        foreach ($providers as $provider) {
+            $ids = [...$ids, ...array_values($provider['tenants'])];
+
+            if (null !== $provider['default']) {
+                $ids[] = $provider['default'];
+            }
+        }
+
+        return $ids;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phil\TenancyBundle\Tests\Benchmark;
 
+use Phil\Bench\Attribute\Groups;
 use Phil\TenancyBundle\Application\TenantContext;
 use Phil\TenancyBundle\Domain\ValueObject\TenantId;
 use Phil\TenancyBundle\Infrastructure\Cache\TenantScopedPool;
@@ -14,10 +15,9 @@ use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 /**
  * Every read of `cache.app` goes through the scoped pool: the active tenant read, its pool looked up among the pools
  * kept, the call passed on. Measured against the same read on the pool itself, in a tenant with a readable reference
- * and in one whose reference is digested, and through the tag-aware decorator.
- *
- * @Groups({"tenancy"})
+ * and in one whose reference is digested; and the tag-aware decorator against the tag-aware adapter alone.
  */
+#[Groups('tenancy')]
 final readonly class TenantScopedPoolBench
 {
     private ArrayAdapter $plain;
@@ -26,7 +26,11 @@ final readonly class TenantScopedPoolBench
 
     private TenantScopedPool $digested;
 
+    private TagAwareAdapter $plainTagAware;
+
     private TenantScopedTagAwarePool $tagAware;
+
+    private TenantScopedTagAwarePool $digestedTagAware;
 
     public function __construct()
     {
@@ -45,8 +49,14 @@ final readonly class TenantScopedPoolBench
         $this->digested = new TenantScopedPool(new ArrayAdapter(), $digested);
         $this->digested->get('menu', static fn (): string => 'menu');
 
+        $this->plainTagAware = new TagAwareAdapter(new ArrayAdapter());
+        $this->plainTagAware->get('menu', static fn (): string => 'menu');
+
         $this->tagAware = new TenantScopedTagAwarePool(new TagAwareAdapter(new TenantScopedPool(new ArrayAdapter(), $readable)), $readable);
         $this->tagAware->get('menu', static fn (): string => 'menu');
+
+        $this->digestedTagAware = new TenantScopedTagAwarePool(new TagAwareAdapter(new TenantScopedPool(new ArrayAdapter(), $digested)), $digested);
+        $this->digestedTagAware->get('menu', static fn (): string => 'menu');
     }
 
     public function benchThePoolItself(): void
@@ -62,6 +72,16 @@ final readonly class TenantScopedPoolBench
     public function benchADigestedTenant(): void
     {
         $this->digested->get('menu', static fn (): string => 'menu');
+    }
+
+    public function benchTheTagAwarePoolItself(): void
+    {
+        $this->plainTagAware->get('menu', static fn (): string => 'menu');
+    }
+
+    public function benchTheTagAwareDecoratorOfADigestedTenant(): void
+    {
+        $this->digestedTagAware->get('menu', static fn (): string => 'menu');
     }
 
     public function benchTheTagAwareDecorator(): void

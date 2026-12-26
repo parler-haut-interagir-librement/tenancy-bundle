@@ -41,6 +41,8 @@ use Phil\TenancyBundle\Infrastructure\Messenger\TenantMiddleware;
 use Phil\TenancyBundle\Infrastructure\Messenger\TenantStampMiddleware;
 use Phil\TenancyBundle\Infrastructure\Security\ConfiguredAccountSharing;
 use Phil\TenancyBundle\Infrastructure\Security\RememberSignInTenant;
+use Phil\TenancyBundle\Infrastructure\Security\ScopedUserProvidersPass;
+use Phil\TenancyBundle\Infrastructure\Security\SignInReach;
 use Phil\TenancyBundle\Infrastructure\Security\TenantRequestMatcher;
 use Phil\TenancyBundle\Infrastructure\Security\TenantScopedUserProvider;
 use Phil\TenancyBundle\Infrastructure\Security\TenantUserProviders;
@@ -98,7 +100,7 @@ final class PhilTenancyBundleTest extends TestCase
         self::assertEquals([new Reference(TenantContext::class)], $container->getDefinition(CurrentTenantValueResolver::class)->getArguments());
 
         $activation = $container->getDefinition(DoctrineTenantActivation::class);
-        self::assertEquals([new Reference('doctrine', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $activation->getArguments());
+        self::assertEquals([new Reference('doctrine', ContainerInterface::NULL_ON_INVALID_REFERENCE), new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)], $activation->getArguments());
         self::assertTrue($activation->hasTag(PhilTenancyBundle::ACTIVATION_TAG));
         self::assertTrue($container->getAutoconfiguredInstanceof()[TenantActivation::class]->hasTag(PhilTenancyBundle::ACTIVATION_TAG));
 
@@ -331,6 +333,9 @@ final class PhilTenancyBundleTest extends TestCase
         self::assertEquals(new Reference('app.staff'), $members->getArgument(2));
         self::assertNull($container->getDefinition(PhilTenancyBundle::USER_PROVIDER_PREFIX.'strict')->getArgument(2));
         self::assertTrue($container->hasDefinition(RememberSignInTenant::class), 'The tenant firewalls enable the authentication.');
+
+        $scoped = array_filter(array_keys($container->getDefinitions()), static fn (string $id): bool => str_starts_with($id, ScopedUserProvidersPass::DECORATOR_PREFIX));
+        self::assertSame(['security.user.provider.concrete.a', 'app.juniors', 'app.staff', 'app.a'], array_map(static fn (string $id): string => substr($id, \strlen(ScopedUserProvidersPass::DECORATOR_PREFIX)), array_values($scoped)));
     }
 
     public function testAFirewallOfNoTenantStopsTheCompilation(): void
@@ -417,17 +422,19 @@ final class PhilTenancyBundleTest extends TestCase
 
         self::assertEquals([[['fair', 'fair-backstage']], new Reference(ShopNetwork::class), false], $container->getDefinition(ConfiguredAccountSharing::class)->getArguments());
         self::assertSame(ConfiguredAccountSharing::class, (string) $container->getAlias(AccountSharing::class));
-        self::assertEquals([new Reference(TenantContext::class)], $container->getDefinition(RememberSignInTenant::class)->getArguments());
+        self::assertEquals([new Reference(TenantContext::class), new ServiceLocatorArgument([]), new Reference('security.helper')], $container->getDefinition(RememberSignInTenant::class)->getArguments());
         self::assertSame([
             ['event' => LoginSuccessEvent::class, 'method' => 'onLoginSuccess'],
             ['event' => LogoutEvent::class, 'method' => 'onLogout'],
         ], $container->getDefinition(RememberSignInTenant::class)->getTag('kernel.event_listener'));
 
+        self::assertEquals([new Reference(TenantContext::class), new Reference(AccountSharing::class), false], $container->getDefinition(SignInReach::class)->getArguments());
+
         foreach (['security.user.provider.concrete.members', 'app.staff'] as $provider) {
             $decorator = $container->getDefinition('phil_tenancy.scoped_user_provider.'.$provider);
             self::assertSame(TenantScopedUserProvider::class, $decorator->getClass());
             self::assertSame([$provider, null, 0], $decorator->getDecoratedService());
-            self::assertEquals([new Reference('.inner'), new Reference(TenantContext::class), new Reference('request_stack'), new Reference(AccountSharing::class), false], $decorator->getArguments());
+            self::assertEquals([new Reference('.inner'), new Reference(SignInReach::class), new Reference('request_stack'), new Reference('security.helper')], $decorator->getArguments());
         }
     }
 
@@ -436,8 +443,8 @@ final class PhilTenancyBundleTest extends TestCase
         $container = $this->load([['authentication' => ['user_providers' => ['app.staff'], 'shared_sessions' => true], 'reachable_tenants' => 'app.reachable']]);
 
         self::assertTrue($container->getDefinition(ConfiguredAccountSharing::class)->getArgument(2));
-        self::assertTrue($container->getDefinition('phil_tenancy.scoped_user_provider.app.staff')->getArgument(4));
-        self::assertFalse($this->load([['authentication' => ['user_providers' => ['app.staff']], 'reachable_tenants' => 'app.reachable', 'request' => ['enabled' => false]]])->getDefinition('phil_tenancy.scoped_user_provider.app.staff')->getArgument(4), 'no listener checks them');
+        self::assertTrue($container->getDefinition(SignInReach::class)->getArgument(2));
+        self::assertFalse($this->load([['authentication' => ['user_providers' => ['app.staff']], 'reachable_tenants' => 'app.reachable', 'request' => ['enabled' => false]]])->getDefinition(SignInReach::class)->getArgument(2), 'no listener checks them');
     }
 
     public function testTheApplicationMayShareAccountsItself(): void

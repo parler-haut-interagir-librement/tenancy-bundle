@@ -14,6 +14,8 @@
     "homepage": "https://ph-il.ca",
     "require": {
         "php": ">=8.5",
+        "ext-sodium": "*",
+        "doctrine/collections": "^3.1",
         "doctrine/dbal": "^4.6",
         "doctrine/orm": "^3.8",
         "doctrine/persistence": "^4.2",
@@ -30,8 +32,10 @@
     },
     "require-dev": {
         "doctrine/doctrine-bundle": "^3.4",
+        "doctrine/orm-plugin-second-level-cache": "^1.0",
         "league/flysystem": "^3.36",
         "league/flysystem-memory": "^3.31",
+        "phil/bench": "^0.1@dev",
         "phpunit/phpunit": "^13.4",
         "psr/cache": "^3.0",
         "symfony/browser-kit": "^8.2.2",
@@ -55,6 +59,7 @@
         "symfony/cache": "<8.2.2",
         "symfony/mailer": "<8.2.2",
         "symfony/mime": "<8.2.2",
+        "symfony/security-bundle": "<8.2.2",
         "symfony/security-core": "<8.2.2",
         "symfony/security-http": "<8.2.2",
         "twig/twig": "<3.32.1"
@@ -66,7 +71,7 @@
         "symfony/doctrine-orm-key-management": "For a data key of each tenant behind the encrypted columns of its entities, destroyed when the tenant leaves",
         "symfony/mailer": "For the transport, the sender and the reply address of each tenant",
         "symfony/messenger": "To carry the active tenant across transports",
-        "symfony/security-http": "For the sessions scoped to the tenant their accounts signed in on",
+        "symfony/security-bundle": "For the sessions scoped to the tenant their accounts signed in on",
         "twig/twig": "For the active_tenant() and reachable_tenants() functions"
     },
     "minimum-stability": "dev",
@@ -83,7 +88,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.3.x-dev"
+            "dev-main": "0.4.x-dev"
         }
     }
 }

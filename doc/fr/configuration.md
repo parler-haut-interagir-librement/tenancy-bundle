@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=cb19e859961418e98e18c52f3cfa69c93b77400a50b6c97388c3027bb4aa9878 -->
+<!-- phil-dev source-sha256=81e327d22027531a6a0cba1c35e5bd40f932b6049b23bb068219fb55ea9c195b -->
 # Référence de la configuration
 
 L'alias de l'extension est `phil_tenancy`. Chaque clé est facultative. Une clé inconnue arrête le noyau avec
@@ -87,8 +87,8 @@ phil_tenancy:
 | `host_aliases` | `{}` | L'hôte canonique de chaque alias, l'un des `hosts` ; un alias sert le locataire de son hôte. Un alias qui est un hôte, listé deux fois ou d'aucun hôte arrête la compilation |
 | `redirect_host_aliases` | `true` | Enregistre `RedirectHostAlias`, qui envoie une requête pour un alias vers son hôte canonique, de façon permanente, avant qu'aucun locataire ne soit entré |
 | `shops.<shop>.includes` | `[]` | Les boutiques dont la boutique inclut les catalogues et dont elle encaisse le paiement ; un réseau mal formé arrête la compilation |
-| `authentication.enabled` | `false` | Limite les sessions de `user_providers`, quand `symfony/security-http` est installé ([authentication.md](authentication.md)) |
-| `authentication.user_providers` | `[]` | Les identifiants de service des fournisseurs d'utilisateurs à décorer |
+| `authentication.enabled` | `false` | Limite les sessions et les témoins « se souvenir de moi » de `user_providers` et des fournisseurs de `tenant_user_providers`, quand `symfony/security-bundle` est installé ([authentication.md](authentication.md)) |
+| `authentication.user_providers` | `[]` | Les identifiants de service des fournisseurs d'utilisateurs à limiter, en plus de ceux de `tenant_user_providers` |
 | `authentication.account_sharing` | `null` | L'identifiant de l'`AccountSharing` de l'application ; `ConfiguredAccountSharing` par défaut |
 | `authentication.shared_sessions` | `false` | Si une session ouverte hors de tout locataire, comme sur un back-office central, est connectée sur chaque locataire ; lu par `ConfiguredAccountSharing` |
 | `authentication.shared_tenants` | `[]` | Les groupes de locataires dont les comptes sont connectés sur chaque locataire du groupe |
@@ -112,7 +112,7 @@ phil_tenancy:
 | Service | Quand | Rôle |
 |---|---|---|
 | `Application\TenantContext` | toujours ; public | Le locataire de la requête, du message ou de la commande courante ; réinitialisé entre les requêtes (`kernel.reset`) |
-| `Infrastructure\Doctrine\DoctrineTenantActivation` | toujours ; ne fait rien sans Doctrine | Règle le locataire du contexte sur le filtre de chaque gestionnaire d'entités où il est activé |
+| `Infrastructure\Doctrine\DoctrineTenantActivation` | toujours ; ne fait rien sans Doctrine | Règle le locataire du contexte sur le filtre de chaque gestionnaire d'entités où il est activé ; refuse un changement qui perdrait un travail pas encore vidé |
 | `Infrastructure\Http\CurrentTenantValueResolver` | toujours | L'argument de contrôleur `#[CurrentTenant]` |
 | `Infrastructure\Session\SessionActiveTenantStore` | `store: session` | Le choix mémorisé, dans la session |
 | `Infrastructure\Messenger\TenantStampMiddleware` | `symfony/messenger` installé | Le *middleware* qui estampille un message du locataire dans lequel il est réparti ; autoconfiguré, sur chaque bus par son `#[AsMessageMiddleware]`, avant `dispatch_after_current_bus` |
@@ -122,8 +122,9 @@ phil_tenancy:
 | `Application\Shop\ShopContext` | toujours ; public | La boutique de la requête, ses catalogues et l'origine d'une commande |
 | `Infrastructure\Http\ConfiguredHostTenants`, `ResolveHostTenant` | `hosts` ou `host_aliases` réglé | Le locataire de chaque hôte et de chaque alias, entré avant le pare-feu ; `HostTenants` et `HostAliases` en alias de `ConfiguredHostTenants` |
 | `Infrastructure\Http\RedirectHostAlias` | `host_aliases` réglé, `redirect_host_aliases` | Chaque alias envoyé vers son hôte canonique, avant `ResolveHostTenant` et le pare-feu |
-| `Infrastructure\Security\ConfiguredAccountSharing`, `RememberSignInTenant` | `authentication.enabled`, `symfony/security-http` installé | Les comptes partagés ; le locataire de chaque connexion, dans la session |
-| `phil_tenancy.scoped_user_provider.<provider>` | `authentication.enabled`, un par fournisseur d'utilisateurs | `TenantScopedUserProvider`, qui décore le fournisseur |
+| `Infrastructure\Security\ConfiguredAccountSharing`, `RememberSignInTenant` | `authentication.enabled`, `symfony/security-bundle` installé | Les comptes partagés ; le locataire de chaque connexion, dans la session |
+| `phil_tenancy.scoped_user_provider.<provider>` | `authentication.enabled`, un par fournisseur d'utilisateurs de `user_providers` et de `tenant_user_providers` | `TenantScopedUserProvider`, qui décore le fournisseur |
+| `security.authenticator.remember_me_handler.<firewall>` | `authentication.enabled`, un par pare-feu avec `remember_me` dont les comptes sont limités | `TenantRememberMeHandler`, par-dessus le gestionnaire du pare-feu |
 | `phil_tenancy.request_matcher.<name>` | `authentication.enabled`, un par pare-feu de locataire | `TenantRequestMatcher` |
 | `phil_tenancy.user_provider.<name>` | `authentication.enabled`, un par entrée de `tenant_user_providers` | `TenantUserProviders` ; le fournisseur de chaque locataire n'est construit que lorsqu'on le demande |
 | `Infrastructure\Mailer\ConfiguredTenantMailSettings` | `mailer.tenants` réglé | Les réglages de courrier de chaque locataire |
@@ -134,7 +135,7 @@ phil_tenancy:
 | `Infrastructure\Http\SwitchActiveTenant` | `reachable_tenants` réglé | Le contrôleur de la route `phil_tenancy_switch` |
 | `Infrastructure\Http\ResolveActiveTenant` | `reachable_tenants` réglé, `request.enabled` | L'écouteur de requêtes |
 | `Infrastructure\Twig\TenancyExtension` | `reachable_tenants` réglé, `twig/twig` installé | `active_tenant()`, `reachable_tenants()` |
-| `Infrastructure\KeyManagement\TenantEncryptedColumns` | `tenant_keys.enabled`, `key_management.store` configuré, le pont Doctrine ORM de KeyManagement installé | Les colonnes chiffrées des entités limitées au locataire, lues une seule fois dans le mappage |
+| `Infrastructure\KeyManagement\TenantEncryptedColumns` | `tenant_keys.enabled`, `key_management.store` configuré, le pont Doctrine ORM de KeyManagement installé | Les colonnes chiffrées des entités limitées au locataire, lues une seule fois dans le mappage ; hors du mode debug, gardées dans `cache.system` |
 | `Infrastructure\KeyManagement\TenantScopedEnvelopes` | les mêmes | Décore `key_management.stored_envelope_encrypter` |
 | `Infrastructure\KeyManagement\TenantKeyGuard` | les mêmes | Un écouteur de chaque `flush`, étiqueté `doctrine.event_listener` |
 | `Infrastructure\KeyManagement\TenantDataKeys` | les mêmes ; public | `destroy()`, sur la connexion et la table de `key_management.store` |
@@ -177,4 +178,4 @@ configuration automatique et est appelé par le contexte.
 | `TenantPools::MAX_TENANTS` | `32` | Le plus grand nombre de pools de locataires qu'un pool limité garde à la fois |
 | `TenantCachePass::SHARED_POOLS` | Les pools de Symfony construits sur `cache.app` | Les pools que tous les locataires partagent sans être énumérés ([cache.md](cache.md)) |
 | `TenantCachePass::DECORATOR_SUFFIX` | `.phil_tenancy` | Le suffixe du décorateur de chaque pool limité |
-| `RememberSignInTenant::SESSION_KEY` | `_phil_tenancy.signed_in_on` | L'attribut de session qui contient le locataire où un compte s'est connecté |
+| `RememberSignInTenant::SESSION_KEY_PREFIX` | `_phil_tenancy.signed_in_on.` | Suivi du contexte d'un pare-feu, l'attribut de session qui contient le locataire où un compte s'est connecté |

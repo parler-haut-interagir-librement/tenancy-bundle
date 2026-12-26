@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=0417820ed461170c5768452397c5438e5463ebe273f34c88935160e88cd16019 -->
+<!-- phil-dev source-sha256=a749c9769c250b0ed6f860587b08a8fb2121cd557452d7f56af57ead1e10f71b -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,55 @@
 Tous les changements notables de `phil/tenancy-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.0-alpha - 2026-12-26
+
+### Modifié
+
+- Hors du mode debug, les colonnes chiffrées des entités limitées au locataire sont gardées dans `cache.system`, par
+  compilation du conteneur. Avec les [clés de données par locataire](doc/fr/tenant-keys.md), chaque processus chargeait
+  les métadonnées de toutes les entités à son premier flush : sous PHP-FPM, 2,5 ms par requête qui écrit, pour
+  100 entités, et moins de 0,1 ms maintenant. Seul le mappage est gardé, jamais les données d'un locataire.
+  `TenantEncryptedColumns` reçoit le cache et la compilation en arguments facultatifs.
+- **Rupture.** Les sessions des fournisseurs que nomme `authentication.tenant_user_providers` sont limitées au locataire
+  où leurs comptes se sont connectés. Un compte de `default` connecté hors de tout locataire, ou un fournisseur que deux
+  locataires partagent, demande maintenant `shared_sessions`, `shared_tenants` ou un `AccountSharing`
+  ([mise à niveau](doc/fr/upgrading.md#de-la-03-à-la-04)).
+- **Rupture.** Le locataire d'une connexion est mémorisé pour chaque contexte de pare-feu :
+  `RememberSignInTenant::SESSION_KEY` cède la place à `SESSION_KEY_PREFIX`, suivi du contexte, et les sessions ouvertes
+  demandent une nouvelle connexion.
+- **Rupture.** La limitation exige `symfony/security-bundle`, suggéré à la place de `symfony/security-http`.
+- **Rupture.** Les témoins « se souvenir de moi » des pare-feu limités donnés avant cette version sont refusés : ces
+  comptes se connectent de nouveau. Le secret de ces pare-feu ne peut pas être vide. Exige `ext-sodium`.
+- **Rupture.** Entrer dans un autre locataire lance `UnwrittenTenantWork` quand une collection d'entités limitées au
+  locataire sur une entité partagée a changé depuis le dernier vidage, ou quand une insertion attend derrière la
+  `cascade` d'une entité limitée au locataire : videz d'abord ([mise à
+  niveau](doc/fr/upgrading.md#un-changement-de-locataire-peut-être-refusé)).
+- **Rupture.** Une entité limitée au locataire dans le cache de second niveau de Doctrine lance
+  `MisconfiguredTenantScope`.
+- Un locataire que refuse une `GuardedActivation`, un nouveau port, laisse l'unité de travail dans le locataire d'avant,
+  avec ses entités et sa transaction ; `enter()` la laissait dans aucun.
+- **Rupture.** `TenantScopedUserProvider` reçoit un `SignInReach` à la place du contexte, du partage et de
+  l'indicateur ; `DoctrineTenantActivation` reçoit un journal facultatif.
+- Les dépendances de développement nomment `phil/bench`, qui exécute les bancs d'essai.
+
+### Sécurité
+
+- Avec `authentication.tenant_user_providers`, la session d'un compte connecté sur un locataire, son témoin recopié sur
+  l'hôte d'un autre que sert le même pare-feu, y était connectée : le pare-feu essayait les autres fournisseurs de
+  `security.providers`, et celui du compte le rafraîchissait.
+- Un fournisseur déclaré par `id` dans `security.providers` et listé sous `authentication.user_providers` n'était pas
+  limité : le pare-feu gardait le service derrière lui.
+- Se connecter à un pare-feu ne déplace plus la session d'un autre vers le locataire de cette connexion : une personne
+  qui administre un locataire, connectée comme cliente sur un second, ouvrait l'administration du second.
+- Le témoin « se souvenir de moi » d'un pare-feu limité nomme le locataire où il a été donné, et signe ce nom : recopié
+  sur l'hôte d'un autre locataire, il y connectait le compte du même identifiant.
+- Une collection d'entités limitées au locataire chargée sur une entité partagée est déchargée quand le locataire
+  change : le locataire suivant y lisait les entités du précédent, et un vidage pouvait les y écrire ou les supprimer.
+- Le cache de second niveau de Doctrine est refusé aux entités limitées au locataire : `find()` retournait l'entité d'un
+  autre locataire.
+- Avec la sécurité au niveau des lignes, une connexion PostgreSQL persistante qui s'ouvre hors de tout locataire voit sa
+  variable vidée : elle gardait le locataire de la requête d'avant.
 
 ## 0.3.1-alpha - 2026-12-22
 
