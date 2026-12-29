@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=a749c9769c250b0ed6f860587b08a8fb2121cd557452d7f56af57ead1e10f71b -->
+<!-- phil-dev source-sha256=8472c327ff69d997e489073e2ecf88be2e5e941fec48f0ff5f5c8f9f1fe4263f -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,28 @@
 Tous les changements notables de `phil/tenancy-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.4.1-alpha - 2026-12-29
+
+### Corrigé
+
+- Un compte qui doit choisir son locataire et donner un deuxième facteur de `phil/identity-provider-bundle`, ou accepter
+  les conditions de `phil/terms-bundle`, se connecte de nouveau : le sélecteur et cette étape se le renvoyaient sans fin.
+  Les routes de ces étapes, `ResolveActiveTenant::REQUIRED_STEPS`, n'attendent plus le choix, qui vient ensuite. Voir la
+  [mise à niveau](doc/fr/upgrading.md#de-la-040-à-la-041).
+- Demande `psr/container`, dont l'écouteur qui retient le locataire d'une connexion prend le `ContainerInterface` : il
+  n'était installé que parce que Symfony le demande.
+
+### Sécurité
+
+- [Le mode *worker* de FrankenPHP](doc/fr/integrations.md#le-mode-worker-de-frankenphp) demande FrankenPHP 1.14.3 ou
+  plus récent en mode *worker* : ses notes énumèrent six failles, trois moyennes et trois basses, dont une dans le mode
+  *worker*, sur les systèmes de fichiers qui ignorent la casse. La page nomme les deux qui s'évitent à l'installation,
+  sans correctif dans le code.
+
+### Modifié
+
+- Accepte `phil/ddd-bundle` 0.6, la version mineure qu'ouvre sa branche principale, ainsi que 0.5.
 
 ## 0.4.0-alpha - 2026-12-26
 

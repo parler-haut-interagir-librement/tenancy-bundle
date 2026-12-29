@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=ec8034924b8bb024c75d6209105dd9f7b97547afda55b98ebf3f4bb9a7954d2f -->
+<!-- phil-dev source-sha256=f721e46c79918179fa2a0efa4db542437f25c0ad236306c91eccddefa2885e4b -->
 # Intégrations
 
 Ce que le bundle branche autour d'`ActiveTenant` : le contexte du locataire, l'écouteur de requêtes, le changement,
@@ -70,6 +70,12 @@ lire le compte authentifié. Un écouteur de l'application qui doit s'exécuter 
 Les sous-requêtes partagent le locataire de la requête principale. La route du sélecteur, `phil_tenancy_switch` et
 `request.ignored_routes` ne sont pas résolues, pour qu'un compte qui doit choisir puisse les atteindre ; elles
 s'exécutent hors de tout locataire.
+
+Les étapes que `phil/identity-provider-bundle` et `phil/terms-bundle` exigent d'un compte — le deuxième facteur, les
+conditions à accepter et la déconnexion d'OpenID Connect — sont résolues, mais ne redirigent jamais vers le sélecteur
+(`ResolveActiveTenant::REQUIRED_STEPS`) : le compte les termine d'abord, puis choisit son locataire. Une étape de
+l'application par laquelle chaque compte doit passer, et vers laquelle le sélecteur lui-même est redirigé, s'inscrit dans
+`request.ignored_routes` ; sinon, les deux se renvoient le compte sans fin.
 
 Une requête déjà dans un locataire, celle dont l'hôte le sert, n'est pas résolue de nouveau, mais un compte connecté
 doit pouvoir atteindre ce locataire (`ActiveTenant::canReach()`), quelle que soit la route : sinon l'écouteur lance une
@@ -286,14 +292,19 @@ accusés ensemble une fois qu'il réussit, ou rejetés chacun avec l'échec quan
 ## Le mode *worker* de FrankenPHP
 
 Une application servie par FrankenPHP en mode *worker*, qui garde le noyau et le contexte du locataire d'une requête à
-l'autre, emploie FrankenPHP 1.14.2 ou plus récent, une version de sécurité. Des treize failles qu'elle corrige, trois
-sont dans le mode *worker* : l'identifiant de session d'une requête dans la constante `SID`, le corps lu par
-`php://input` ou le code exécuté après le gestionnaire pouvaient survivre à la requête. Deux failles dépendent de la
-configuration. Une règle `match` qui envoie des requêtes à un *worker*, dans une application qui route sur `PATH_INFO`,
-est exposée à GHSA-hg2f-3j3f-v3r3 : déclarez le *worker* par son `file`, sans règle `match`. Un `root` de `php_server`
-bâti d'une valeur du client, comme `{query.tenant}`, est exposé à GHSA-h69m-723r-5w86 et à GHSA-629j-9g2w-m748 : donnez
-à `root` un répertoire fixe. Le locataire est résolu par l'application, jamais par un `root` par locataire. Une
-troisième, dans `getenv()`, demande le JIT d'OPcache, coupé par défaut (GHSA-2v8j-j26h-cpx5).
+l'autre, emploie FrankenPHP 1.14.3 ou plus récent, une version de sécurité. Ses notes énumèrent six failles de
+FrankenPHP, trois moyennes et trois basses. Une est dans le mode *worker* : sur un système de fichiers qui ignore la
+casse, une requête vers `/Index.php` exécutait le script du *worker* hors du mode *worker*, sans l'`env` de son bloc
+`worker`. Deux n'ont pas de correctif dans le code et s'évitent à l'installation : une racine de documents sur un
+système de fichiers FAT (GHSA-qvv6-x7vg-cj95), et le répertoire où s'extrait une application embarquée, sur une machine
+partagée (GHSA-232x-8crf-5xq4). La version 1.14.2 en a corrigé trois autres dans le mode *worker* : l'identifiant de
+session d'une requête dans la constante `SID`, le corps lu par `php://input` ou le code exécuté après le gestionnaire
+pouvaient survivre à la requête. Deux failles plus anciennes dépendent de la configuration. Une règle `match` qui envoie
+des requêtes à un *worker*, dans une application qui route sur `PATH_INFO`, est exposée à GHSA-hg2f-3j3f-v3r3 : déclarez
+le *worker* par son `file`, sans règle `match`. Un `root` de `php_server` bâti d'une valeur du client, comme
+`{query.tenant}`, est exposé à GHSA-h69m-723r-5w86 et à GHSA-629j-9g2w-m748 : donnez à `root` un répertoire fixe. Le
+locataire est résolu par l'application, jamais par un `root` par locataire. Une troisième, dans `getenv()`, demande le
+JIT d'OPcache, coupé par défaut (GHSA-2v8j-j26h-cpx5).
 
 Un *worker* ne réensemence jamais `mt_rand()`, `rand()` ni `shuffle()` entre deux requêtes : une valeur qu'un tiers ne
 doit pas deviner se tire avec `random_int()` ou `Random\Randomizer`. Le bundle ne tire aucune de ses valeurs avec ces

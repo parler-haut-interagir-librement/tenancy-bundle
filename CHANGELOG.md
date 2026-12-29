@@ -6,6 +6,27 @@ All notable changes to `phil/tenancy-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.4.1-alpha - 2026-12-29
+
+### Fixed
+
+- An account that must choose its tenant and give a second factor of `phil/identity-provider-bundle`, or accept the terms
+  of `phil/terms-bundle`, signs in again: the selector and that step sent it to each other for ever. The routes of these
+  steps, `ResolveActiveTenant::REQUIRED_STEPS`, no longer wait for the choice, which comes next. See
+  [upgrading](doc/upgrading.md#from-040-to-041).
+- Requires `psr/container`, whose `ContainerInterface` the listener that remembers the tenant of a login takes: it was
+  installed only because Symfony requires it.
+
+### Security
+
+- [FrankenPHP's worker mode](doc/integrations.md#frankenphps-worker-mode) asks for FrankenPHP 1.14.3 or later in worker
+  mode: its notes list six flaws, three medium and three low, one of them in worker mode, on file systems that ignore
+  case. The page names the two that the installation avoids, which have no fix in the code.
+
+### Changed
+
+- Accepts `phil/ddd-bundle` 0.6, the minor version its main branch opens, as well as 0.5.
+
 ## 0.4.0-alpha - 2026-12-26
 
 ### Changed
