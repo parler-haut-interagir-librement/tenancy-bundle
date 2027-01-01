@@ -6,6 +6,26 @@ All notable changes to `phil/tenancy-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.5.0-alpha - 2027-01-01
+
+### Added
+
+- `TenantHosts`, `TenantScope` and `link_hosts`: the host of a tenant, for the links made outside a request.
+
+### Changed
+
+- Accepts `phil/ddd-bundle` 0.7, the minor version its main branch opens, as well as 0.5 and 0.6.
+- The documentation says what the bundle keeps: references of tenants, and no personal data.
+
+### Fixed
+
+- A link made in a worker, with `--tenant` or in `within()`, for a tenant that has its own host, names that host: it
+  named the one of `default_uri`, the same for every shop. See [upgrading](doc/upgrading.md#from-04-to-05).
+- Entering and leaving a tenant works again in debug mode with Symfony's profiler, as in the `dev` environment: it failed
+  with "Call to undefined method Symfony\Component\Cache\Adapter\TraceableAdapter::activate()". The profiler traces each
+  cache pool through a service of its own, which had also taken the tag of the tenant activations. The scoped pool is now
+  the service `<pool>.phil_tenancy.scoped`, the only one with this tag. Production was not affected.
+
 ## 0.4.1-alpha - 2026-12-29
 
 ### Fixed
